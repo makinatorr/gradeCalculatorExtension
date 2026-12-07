@@ -1,0 +1,130 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { gradeCategory, gradeRank, letterFromAverage, normalizeGrade } from '../grades.js';
+import { mergeAttempts, parseCredits, summarize, currentGrade } from '../calc.js';
+
+// oppbygd etter strukturen på en ekte resultatside, med oppdiktede emner
+const row = (code, name, grade, credits = '', isPart = false) => ({ code, name, grade, credits, isPart });
+
+test('grade categories, Norwegian and English', () => {
+    for (const g of ['A', 'B', 'C', 'D', 'E']) assert.equal(gradeCategory(g), 'graded');
+    for (const g of ['Bestått', 'Godkjent', 'Passed', 'pass']) assert.equal(gradeCategory(g), 'passed');
+    for (const g of ['F', 'Ikke bestått', 'Ikke godkjent', 'Ikke møtt', 'Legeattest', 'Trekk', 'Failed', 'Fail'])
+        assert.equal(gradeCategory(g), 'failed', g);
+    assert.equal(gradeCategory('Noe helt annet'), 'unknown');
+});
+
+test('grade text with line breaks is normalised', () => {
+    assert.equal(normalizeGrade('Ikke\n  møtt '), 'Ikke møtt');
+    assert.equal(gradeCategory('Ikke\nmøtt'), 'failed');
+});
+
+test('retake ranking: letter > passed > failed/unknown', () => {
+    assert.ok(gradeRank('E') > gradeRank('Bestått'));
+    assert.ok(gradeRank('Bestått') > gradeRank('Ikke bestått'));
+    assert.equal(gradeRank('Ikke møtt'), gradeRank('F'));
+});
+
+test('parseCredits handles comma, blanks and garbage', () => {
+    assert.equal(parseCredits('7,5'), 7.5);
+    assert.equal(parseCredits('10'), 10);
+    assert.equal(parseCredits(''), null);
+    assert.equal(parseCredits(undefined), null);
+    assert.equal(parseCredits('—'), null);
+    assert.equal(parseCredits(NaN), null);
+});
+
+test('a course split over several rows becomes one course with its name', () => {
+    const courses = mergeAttempts([
+        row('TEST1000', 'Diskret testing', 'Godkjent', '', true), // Del: Arbeidskrav
+        row('TEST1000', '', 'C', '10'),
+    ]);
+    assert.deepEqual(courses, [{ key: 'TEST1000', code: 'TEST1000', name: 'Diskret testing', grade: 'C', credits: 10 }]);
+});
+
+test('failed then passed keeps the pass, in either order', () => {
+    const failedFirst = mergeAttempts([row('T1', 'X', 'Ikke bestått'), row('T1', 'X', 'Bestått', '10')]);
+    const passedFirst = mergeAttempts([row('T1', 'X', 'Bestått', '10'), row('T1', 'X', 'Ikke bestått')]);
+    assert.equal(failedFirst[0].grade, 'Bestått');
+    assert.equal(passedFirst[0].grade, 'Bestått');
+    assert.equal(failedFirst[0].credits, 10);
+});
+
+test('failed attempts then a letter keeps the letter', () => {
+    const [c] = mergeAttempts([
+        row('T2', 'Testlagring', 'Legeattest'),
+        row('T2', 'Testlagring', 'Ikke møtt'),
+        row('T2', 'Testlagring', 'Godkjent', '', true),
+        row('T2', 'Testlagring', 'C', '7,5'),
+    ]);
+    assert.equal(c.grade, 'C');
+});
+
+test('better improvement exam replaces the old grade, worse does not', () => {
+    assert.equal(mergeAttempts([row('T3', 'X', 'C', '10'), row('T3', 'X', 'B', '10')])[0].grade, 'B');
+    assert.equal(mergeAttempts([row('T3', 'X', 'B', '10'), row('T3', 'X', 'C', '10')])[0].grade, 'B');
+});
+
+test('same name, different codes stay separate', () => {
+    const courses = mergeAttempts([row('BACH3000', 'Bacheloroppgave', 'A', '20'), row('BACH3001', 'Bacheloroppgave', 'C', '20')]);
+    assert.equal(courses.length, 2);
+});
+
+test('rows without a code fall back to the name', () => {
+    const courses = mergeAttempts([row('', 'Ekstern emne', 'B', '7,5')]);
+    assert.equal(courses[0].key, 'Ekstern emne');
+    assert.equal(courses[0].credits, 7.5);
+});
+
+test('courses with only part results are left out', () => {
+    assert.deepEqual(mergeAttempts([row('T4', 'X', 'Godkjent', '', true)]), []);
+});
+
+test('weighted average, earned credits and distribution', () => {
+    const courses = mergeAttempts([
+        row('A1', 'a', 'A', '10'),
+        row('C1', 'c', 'C', '10'),
+        row('P1', 'p', 'Bestått', '10'),
+        row('F1', 'f', 'Ikke bestått'),
+        row('N1', 'n', 'Ikke møtt', '10'), // failed results never give credits
+        row('X1', 'x', 'B', ''),            // missing credits: not in average
+    ]);
+    const s = summarize(courses);
+    assert.equal(s.average, 4);
+    assert.equal(s.letter, 'B');
+    assert.equal(s.earnedCredits, 30);
+    assert.equal(s.activeCount, 6);
+    assert.equal(s.totalCount, 6);
+    assert.deepEqual(s.distribution, { A: 1, B: 1, C: 1, D: 0, E: 0, F: 0 });
+    assert.equal(s.hypothetical, false);
+});
+
+test('edits and exclusions change the result and mark it hypothetical', () => {
+    const courses = mergeAttempts([row('A1', 'a', 'A', '10'), row('C1', 'c', 'C', '10')]);
+    const edited = summarize(courses, { edits: new Map([['C1', 'A']]) });
+    assert.equal(edited.average, 5);
+    assert.equal(edited.hypothetical, true);
+    assert.equal(currentGrade(courses[1], new Map([['C1', 'A']])), 'A');
+
+    const excluded = summarize(courses, { excluded: new Set(['A1']) });
+    assert.equal(excluded.average, 3);
+    assert.equal(excluded.activeCount, 1);
+    assert.equal(excluded.hypothetical, true);
+});
+
+test('no graded courses gives no average', () => {
+    const s = summarize(mergeAttempts([row('P1', 'p', 'Bestått', '10')]));
+    assert.equal(s.average, null);
+    assert.equal(s.letter, null);
+    assert.equal(s.earnedCredits, 10);
+});
+
+test('letter boundaries', () => {
+    assert.equal(letterFromAverage(4.5), 'A');
+    assert.equal(letterFromAverage(4.49), 'B');
+    assert.equal(letterFromAverage(3.5), 'B');
+    assert.equal(letterFromAverage(2.5), 'C');
+    assert.equal(letterFromAverage(1.5), 'D');
+    assert.equal(letterFromAverage(1.0), 'E');
+});
