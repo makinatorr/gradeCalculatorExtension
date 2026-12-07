@@ -171,3 +171,31 @@ test('coursework approval never beats the real exam result', () => {
     ]);
     assert.equal(c.grade, 'Ikke møtt');
 });
+
+test('real StudentWeb layout: groups with sub-rows, old attempts and the parts table', () => {
+    // samme mønster som en ekte resultatside, med oppdiktede emner
+    const part = (code, name, grade) => row(code, name, grade, '', true);
+    const courses = mergeAttempts([
+        part('EMNE1300', 'Diskret testing', 'Godkjent'),        // resultatTop: Del: Arbeidskrav
+        row('EMNE1300', '', 'C', '10'),                           // resultat: bare kode, karakteren står her
+        row('EMNE1500', 'Testbaser', 'Ikke møtt'),
+        row('EMNE1500', 'Testbaser', 'Legeattest'),
+        part('EMNE1500', 'Testbaser', 'Godkjent'),
+        row('EMNE1500', '', 'D', '10'),
+        row('EMNE2200', 'Systemtesting', 'A', '10'),
+        part('EMNE2200', '', 'Godkjent'),
+        row('EMNE2200', 'Systemtesting', 'Ikke bestått'),        // eldre forsøk
+        row('EMNE3625', 'Testintelligens', 'Ikke bestått'),
+        part('EMNE3710', 'Testprosjekt', 'Ikke godkjent'),       // deltabellen: emnet har ikke resultat ennå
+        part('EMNE3625', 'Testintelligens', 'Godkjent'),
+    ]);
+    const byCode = Object.fromEntries(courses.map(c => [c.code, c]));
+    assert.deepEqual(Object.keys(byCode), ['EMNE1300', 'EMNE1500', 'EMNE2200', 'EMNE3625']);
+    assert.equal(byCode.EMNE1300.grade, 'C');
+    assert.equal(byCode.EMNE1300.name, 'Diskret testing');
+    assert.equal(byCode.EMNE1500.grade, 'D');
+    assert.equal(byCode.EMNE1500.credits, 10);
+    assert.equal(byCode.EMNE2200.grade, 'A');
+    assert.equal(byCode.EMNE3625.grade, 'Ikke bestått');
+    assert.equal(summarize(courses).average, (3 * 10 + 2 * 10 + 5 * 10) / 30);
+});
