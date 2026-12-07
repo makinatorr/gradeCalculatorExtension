@@ -9,7 +9,8 @@ export function parseCredits(text) {
     return Number.isFinite(n) ? n : null;
 }
 
-// slår sammen rå rader fra StudentWeb til ett emne per emnekode
+// slår sammen rå rader fra StudentWeb til ett emne per emnekode (eller navn når koden mangler)
+// eksterne emner holdes adskilt fra egne emner: to institusjoner kan bruke samme kode for ulike emner
 // rader for delvurderinger (f.eks. "Del: Arbeidskrav") er ikke emneresultater og hoppes over
 // ved flere forsøk beholdes beste resultat; ved likt resultat beholdes det første
 export function mergeAttempts(rows) {
@@ -19,8 +20,9 @@ export function mergeAttempts(rows) {
     for (const row of rows) {
         const code = row.code?.trim() || '';
         const name = row.name?.trim() || '';
-        const key = code || name;
-        if (!key) continue;
+        const id = code || name;
+        if (!id) continue;
+        const key = row.source === 'external' ? `ekstern:${id}` : id;
 
         // navnet står ofte bare på én av radene til et emne
         if (name && !names.has(key)) names.set(key, name);
@@ -30,7 +32,7 @@ export function mergeAttempts(rows) {
 
         const current = best.get(key);
         if (!current || gradeRank(grade) > gradeRank(current.grade)) {
-            best.set(key, { key, code, grade, credits: parseCredits(row.credits) });
+            best.set(key, { key, code, grade, credits: parseCredits(row.credits), external: row.source === 'external' });
         }
     }
 

@@ -5,7 +5,8 @@ import { gradeCategory, gradeRank, letterFromAverage, normalizeGrade } from '../
 import { mergeAttempts, parseCredits, summarize, currentGrade } from '../calc.js';
 
 // oppbygd etter strukturen på en ekte resultatside, med oppdiktede emner
-const row = (code, name, grade, credits = '', isPart = false) => ({ code, name, grade, credits, isPart });
+const row = (code, name, grade, credits = '', isPart = false, source = 'internal') => ({ code, name, grade, credits, isPart, source });
+const ext = (code, name, grade, credits = '') => row(code, name, grade, credits, false, 'external');
 
 test('grade categories, Norwegian and English', () => {
     for (const g of ['A', 'B', 'C', 'D', 'E']) assert.equal(gradeCategory(g), 'graded');
@@ -40,7 +41,7 @@ test('a course split over several rows becomes one course with its name', () => 
         row('TEST1000', 'Diskret testing', 'Godkjent', '', true), // Del: Arbeidskrav
         row('TEST1000', '', 'C', '10'),
     ]);
-    assert.deepEqual(courses, [{ key: 'TEST1000', code: 'TEST1000', name: 'Diskret testing', grade: 'C', credits: 10 }]);
+    assert.deepEqual(courses, [{ key: 'TEST1000', code: 'TEST1000', name: 'Diskret testing', grade: 'C', credits: 10, external: false }]);
 });
 
 test('failed then passed keeps the pass, in either order', () => {
@@ -127,4 +128,46 @@ test('letter boundaries', () => {
     assert.equal(letterFromAverage(2.5), 'C');
     assert.equal(letterFromAverage(1.5), 'D');
     assert.equal(letterFromAverage(1.0), 'E');
+});
+
+test('several universities: external results count in the same average', () => {
+    const courses = mergeAttempts([
+        row('OWN1000', 'Eget emne', 'A', '10'),
+        ext('', 'Emne fra annet universitet', 'C', '7,5'),
+        ext('INF100', 'Programmering ved UiB', 'B', '10'),
+    ]);
+    assert.equal(courses.length, 3);
+    const s = summarize(courses);
+    assert.equal(s.earnedCredits, 27.5);
+    assert.equal(s.average.toFixed(2), ((5 * 10 + 3 * 7.5 + 4 * 10) / 27.5).toFixed(2));
+});
+
+test('several universities: same code at another institution stays separate', () => {
+    const courses = mergeAttempts([row('MAT1001', 'Matte her', 'B', '10'), ext('MAT1001', 'Matte der', 'D', '10')]);
+    assert.equal(courses.length, 2);
+    assert.deepEqual(courses.map(c => c.grade).sort(), ['B', 'D']);
+});
+
+test('several universities: external retakes without a code merge by name, best kept', () => {
+    const courses = mergeAttempts([ext('', 'Statistikk', 'E', '10'), ext('', 'Statistikk', 'C', '10')]);
+    assert.equal(courses.length, 1);
+    assert.equal(courses[0].grade, 'C');
+    assert.equal(courses[0].external, true);
+});
+
+test('several studies at the same institution: same code merges', () => {
+    const courses = mergeAttempts([row('EXPHIL03', 'Examen philosophicum', 'C', '10'), row('EXPHIL03', '', 'B', '10')]);
+    assert.equal(courses.length, 1);
+    assert.equal(courses[0].grade, 'B');
+    assert.equal(courses[0].name, 'Examen philosophicum');
+});
+
+test('coursework approval never beats the real exam result', () => {
+    // fravær på eksamen, men Godkjent arbeidskrav i deltabellen
+    const [c] = mergeAttempts([
+        row('T5', 'Testlagring', 'Ikke møtt'),
+        row('T5', 'Testlagring', 'Trekk'),
+        row('T5', 'Testlagring', 'Godkjent', '', true),
+    ]);
+    assert.equal(c.grade, 'Ikke møtt');
 });
