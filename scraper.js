@@ -22,13 +22,15 @@
             .filter(d => !d.querySelector('button, input'))
             .map(text);
         const all = (infoLines.length ? infoLines : lines(cell)).filter(l => l && !BUTTON_TEXT.test(l));
-        const code = COURSE_CODE.test(all[0] ?? '') ? all[0] : '';
+        // med to linjer eller flere er første alltid koden (også koder uten tall, f.eks. EXPHIL-HFEKS);
+        // med én linje avgjør formen om det er en kode eller et navn
+        const code = all.length > 1 || COURSE_CODE.test(all[0] ?? '') ? all[0] ?? '' : '';
         const name = all.find(l => l !== code) ?? '';
         return { code, name };
     }
 
-    // "Del: Arbeidskrav" o.l. er delvurderinger, ikke emneresultat
-    const isPartRow = tr => [...tr.querySelectorAll('td')].some(td => lines(td).some(l => PART.test(l)));
+    // "Del: Arbeidskrav" o.l. er delvurderinger, ikke emneresultat (bare radens egne celler)
+    const isPartRow = tr => [...tr.querySelectorAll(':scope > td')].some(td => lines(td).some(l => PART.test(l)));
 
     const rows = [];
 
