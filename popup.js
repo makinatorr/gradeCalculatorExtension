@@ -1,257 +1,152 @@
-const GRADE_VAL = { A: 5, B: 4, C: 3, D: 2, E: 1 };
-const GRADE_COLORS = { A: '#1a7a4a', B: '#2271c3', C: '#6b4fc2', D: '#c27a10', E: '#c24010', F: '#999' };
-const ALLE_KARAKTERER = ['A', 'B', 'C', 'D', 'E', 'F', 'Bestått', 'Ikke bestått'];
+import { EDIT_OPTIONS, LETTERS } from './grades.js';
+import { currentGrade, mergeAttempts, summarize } from './calc.js';
 
-let alleResultater = [];
-let utelatt = new Set();
-let overstyrteKarakterer = {};
+// endringer gjelder bare så lenge popupen er åpen
+let courses = [];
+const excluded = new Set();
+const edits = new Map();
 
-// returnerer gjeldende karakter — enten original eller det brukeren har endret til
-const gjeldendeKarakter = (r) => overstyrteKarakterer[r.emne] ?? r.karakter;
+const $ = (id) => document.getElementById(id);
 
-// henter data fra StudentWeb-siden og viser resultatet i popupen
-chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-    chrome.scripting.executeScript(
-        { target: { tabId: tabs[0].id }, func: hentData },
-        (injected) => {
-            if (injected && injected[0]?.result?.resultater?.length > 0) {
-                alleResultater = injected[0].result.resultater;
-                visOversikt();
-                oppdaterSnittseksjon();
-            } else {
-                document.getElementById('innhold').style.display = 'none';
-                document.getElementById('feil').style.display = 'block';
-            }
-        }
-    );
-});
-
-// denne funksjonen kjøres inne på StudentWeb-siden, ikke i popup-konteksten
-// derfor må GRADE_VAL defineres på nytt her
-function hentData() {
-    const GRADE_VAL = { A: 5, B: 4, C: 3, D: 2, E: 1 };
-    const resultater = [];
-    const sett = new Map();
-
-    // henter siste ikke-tomme tekstlinje fra et element
-    // nødvendig fordi StudentWeb har aria-hidden kolonnetitler i samme celle
-    const lastLine = el => el?.innerText.split('\n').map(s => s.trim()).filter(Boolean).pop();
-
-    function leggTil(emne, karakter, studiepoeng) {
-        emne = emne?.trim();
-        karakter = karakter?.trim();
-        if (!emne || !karakter) return;
-
-        // behold kun beste karakter hvis emnet finnes fra før (kontinuasjon)
-        if (sett.has(emne)) {
-            const idx = sett.get(emne);
-            const gammel = GRADE_VAL[resultater[idx].karakter] ?? 0;
-            const ny = GRADE_VAL[karakter] ?? 0;
-            if (ny > gammel) resultater[idx] = { emne, karakter, studiepoeng };
-        } else {
-            sett.set(emne, resultater.length);
-            resultater.push({ emne, karakter, studiepoeng });
-        }
+// lager DOM-elementer uten innerHTML, så emnenavn alltid vises som ren tekst
+function el(tag, props = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(props)) {
+        if (key === 'class') node.className = value;
+        else if (key in node) node[key] = value;
+        else node.setAttribute(key, value);
     }
-
-    // interne resultater — fungerer for alle FS-institusjoner
-    document.querySelectorAll('tr.resultatTop, tr.none').forEach((rad) => {
-        const infoLinjer = rad.querySelectorAll('td.col2Emne div.infoLinje');
-        const emne = infoLinjer.length > 0
-            ? infoLinjer[infoLinjer.length - 1].innerText.trim()
-            : rad.querySelector('td.col2Emne')?.innerText.trim()
-                  .split('\n').filter(l => l.trim())[0]?.trim();
-
-        const karakter = rad.querySelector('td.col6Resultat div.infoLinje span')?.innerText.trim();
-        const spTekst = rad.querySelector('td.col7Studiepoeng span')?.innerText.trim();
-        const studiepoeng = parseFloat(spTekst?.replace(',', '.'));
-
-        leggTil(emne, karakter, studiepoeng);
-    });
-
-    // eksterne resultater fra andre universiteter
-    document.querySelectorAll('td.col2EksternEmne').forEach((emneEl) => {
-        const rad = emneEl.closest('tr');
-        if (!rad) return;
-
-        const infoLinjer = emneEl.querySelectorAll('div.infoLinje');
-        const emne = infoLinjer.length > 0
-            ? infoLinjer[infoLinjer.length - 1].innerText.trim()
-            : lastLine(emneEl);
-
-        const karakter = lastLine(rad.querySelector('td.col3EksternResultat'));
-        const studiepoeng = parseFloat(lastLine(rad.querySelector('td.col4EksternStudiepoeng'))?.replace(',', '.'));
-
-        leggTil(emne, karakter, studiepoeng);
-    });
-
-    return { resultater };
+    node.append(...children.filter(c => c != null));
+    return node;
 }
 
-// konverterer tallsnitt til bokstavkarakter
-function bokstavFraTall(n) {
-    if (n >= 4.5) return 'A';
-    if (n >= 3.5) return 'B';
-    if (n >= 2.5) return 'C';
-    if (n >= 1.5) return 'D';
-    if (n >= 0.5) return 'E';
-    return 'F';
+const gradeClass = (grade) => (LETTERS.includes(grade) ? `grade-${grade}` : 'grade-other');
+const formatCredits = (n) => n.toLocaleString('nb-NO');
+const courseTitle = (c) => (c.code && c.code !== c.name ? `${c.code} · ${c.name}` : c.name);
+
+function showError(title, text) {
+    $('innhold').hidden = true;
+    $('feil-tittel').textContent = title;
+    $('feil-tekst').textContent = text;
+    $('feil').hidden = false;
 }
 
-function beregnSnitt() {
-    let vektetSum = 0;
-    let totalSp = 0;
-    alleResultater.forEach((r) => {
-        if (utelatt.has(r.emne)) return;
-        const verdi = GRADE_VAL[gjeldendeKarakter(r)];
-        if (verdi !== undefined && r.studiepoeng) {
-            vektetSum += verdi * r.studiepoeng;
-            totalSp += r.studiepoeng;
-        }
-    });
-    return totalSp > 0 ? vektetSum / totalSp : null;
+// snitt, bokstav og studiepoeng øverst — kalles hver gang noe endres
+function renderSummary() {
+    const s = summarize(courses, { excluded, edits });
+
+    $('avg-num').textContent = s.average != null ? s.average.toFixed(2) : '—';
+    $('avg-letter').textContent = s.letter ?? '';
+    $('avg-letter').className = 'score-letter' + (s.letter ? ` grade-${s.letter}` : '');
+    $('hypotetisk').hidden = !s.hypothetical;
+    $('avg-meta').textContent =
+        `${formatCredits(s.earnedCredits)} studiepoeng · ${s.activeCount} av ${s.totalCount} emner`;
+
+    return s;
 }
 
-// oppdaterer snitt-tallene øverst — kalles hver gang noe endres
-function oppdaterSnittseksjon() {
-    const snitt = beregnSnitt();
-    const letterEl = document.getElementById('avg-letter');
+function renderOverview() {
+    const { distribution, activeCount } = renderSummary();
 
-    document.getElementById('avg-num').textContent = snitt != null ? snitt.toFixed(2) : '—';
+    $('grade-bar').replaceChildren(...LETTERS.filter(g => distribution[g] > 0).map(g =>
+        el('div', { class: `bar-seg bg-${g}`, style: `flex: ${distribution[g] / activeCount}` })
+    ));
+    $('bar-legend').replaceChildren(...LETTERS.filter(g => distribution[g] > 0).map(g =>
+        el('div', { class: 'legend-item' }, el('div', { class: `legend-dot bg-${g}` }), `${g}: ${distribution[g]}`)
+    ));
 
-    if (snitt != null) {
-        const bokstav = bokstavFraTall(snitt);
-        letterEl.textContent = bokstav;
-        letterEl.style.color = GRADE_COLORS[bokstav] ?? '#555';
-    } else {
-        letterEl.textContent = '';
-    }
-
-    const aktive = alleResultater.filter(r => !utelatt.has(r.emne));
-    const beståttSp = aktive
-        .filter(r => { const k = gjeldendeKarakter(r); return k !== 'F' && k !== 'Ikke bestått'; })
-        .reduce((sum, r) => sum + (r.studiepoeng || 0), 0);
-
-    document.getElementById('avg-meta').textContent =
-        `${beståttSp} studiepoeng · ${aktive.length} av ${alleResultater.length} emner`;
+    $('tabell').replaceChildren(...courses.map((c) => {
+        const grade = currentGrade(c, edits);
+        const edited = edits.has(c.key);
+        return el('div', { class: 'table-row' + (excluded.has(c.key) ? ' utelatt' : '') + (edited ? ' endret' : '') },
+            el('span', { class: 'row-emne', title: courseTitle(c) }, c.name),
+            el('span', { class: `row-karakter ${gradeClass(grade)}`, title: edited ? `Endret fra ${c.grade}` : '' }, grade),
+            el('span', { class: 'row-sp' }, c.credits != null ? formatCredits(c.credits) : '—'),
+        );
+    }));
 }
 
-function visOversikt() {
-    const bar = document.getElementById('grade-bar');
-    const legend = document.getElementById('bar-legend');
-    bar.innerHTML = '';
-    legend.innerHTML = '';
-
-    const fordeling = { A: 0, B: 0, C: 0, D: 0, E: 0, F: 0 };
-    const aktive = alleResultater.filter(r => !utelatt.has(r.emne));
-    aktive.forEach(r => {
-        const k = gjeldendeKarakter(r);
-        if (k in fordeling) fordeling[k]++;
-    });
-
-    const total = aktive.length;
-    Object.entries(fordeling).forEach(([g, count]) => {
-        if (count === 0) return;
-
-        const seg = document.createElement('div');
-        seg.className = 'bar-seg';
-        seg.style.flex = count / total;
-        seg.style.background = GRADE_COLORS[g];
-        bar.appendChild(seg);
-
-        const item = document.createElement('div');
-        item.className = 'legend-item';
-        item.innerHTML = `<div class="legend-dot" style="background:${GRADE_COLORS[g]}"></div>${g}: ${count}`;
-        legend.appendChild(item);
-    });
-
-    const tabell = document.getElementById('tabell');
-    tabell.innerHTML = '';
-    alleResultater.forEach((r) => {
-        const erUtelatt = utelatt.has(r.emne);
-        const karakter = gjeldendeKarakter(r);
-        const gradClass = karakter in GRADE_COLORS ? `grade-${karakter}` : 'grade-other';
-
-        const rad = document.createElement('div');
-        rad.className = 'table-row' + (erUtelatt ? ' utelatt' : '');
-        rad.innerHTML = `
-            <span class="row-emne" title="${r.emne}">${r.emne}</span>
-            <span class="row-karakter ${gradClass}">${karakter}</span>
-            <span class="row-sp">${r.studiepoeng ?? '—'}</span>
-        `;
-        tabell.appendChild(rad);
-    });
-}
-
-function visRedigering() {
-    const liste = document.getElementById('edit-list');
-    liste.innerHTML = '';
-
-    alleResultater.forEach((r, i) => {
-        const erUtelatt = utelatt.has(r.emne);
-        const gjeldende = gjeldendeKarakter(r);
-        const erEndret = r.emne in overstyrteKarakterer;
+function renderEditor() {
+    $('edit-list').replaceChildren(...courses.map((c, i) => {
         const id = `emne-${i}`;
+        const grade = currentGrade(c, edits);
 
-        const opsjoner = ALLE_KARAKTERER.map(k =>
-            `<option value="${k}"${k === gjeldende ? ' selected' : ''}>${k}</option>`
-        ).join('');
+        // originalkarakteren skal alltid kunne velges, også når den ikke er i standardlisten
+        const options = EDIT_OPTIONS.includes(c.grade) ? EDIT_OPTIONS : [...EDIT_OPTIONS, c.grade];
+        const select = el('select', { class: 'edit-karakter' + (edits.has(c.key) ? ' endret' : ''), 'aria-label': `Karakter for ${c.name}` },
+            ...options.map(g => el('option', { value: g, selected: g === grade }, g === c.grade ? `${g} (original)` : g)));
+        const checkbox = el('input', { type: 'checkbox', id, checked: !excluded.has(c.key) });
+        const row = el('div', { class: 'edit-row' + (excluded.has(c.key) ? ' utelatt' : '') },
+            checkbox,
+            el('label', { htmlFor: id, class: 'edit-emne', title: courseTitle(c) }, c.name),
+            select,
+        );
 
-        const rad = document.createElement('div');
-        rad.className = 'edit-row' + (erUtelatt ? ' utelatt' : '');
-        rad.innerHTML = `
-            <input type="checkbox" id="${id}" ${erUtelatt ? '' : 'checked'}>
-            <label for="${id}" class="edit-emne" title="${r.emne}">${r.emne}</label>
-            <select class="edit-karakter${erEndret ? ' endret' : ''}">
-                ${opsjoner}
-            </select>
-        `;
-
-        rad.querySelector('input').addEventListener('change', (e) => {
-            if (e.target.checked) {
-                utelatt.delete(r.emne);
-                rad.classList.remove('utelatt');
-            } else {
-                utelatt.add(r.emne);
-                rad.classList.add('utelatt');
-            }
-            oppdaterSnittseksjon();
+        checkbox.addEventListener('change', () => {
+            if (checkbox.checked) excluded.delete(c.key);
+            else excluded.add(c.key);
+            row.classList.toggle('utelatt', !checkbox.checked);
+            renderSummary();
         });
 
-        rad.querySelector('select').addEventListener('change', (e) => {
-            if (e.target.value === r.karakter) {
-                delete overstyrteKarakterer[r.emne];
-                e.target.classList.remove('endret');
-            } else {
-                overstyrteKarakterer[r.emne] = e.target.value;
-                e.target.classList.add('endret');
-            }
-            oppdaterSnittseksjon();
+        select.addEventListener('change', () => {
+            if (select.value === c.grade) edits.delete(c.key);
+            else edits.set(c.key, select.value);
+            select.classList.toggle('endret', edits.has(c.key));
+            renderSummary();
         });
 
-        liste.appendChild(rad);
-    });
+        return row;
+    }));
 }
 
-// tab-navigasjon
-const tabEls = document.querySelectorAll('.tab');
-tabEls.forEach((tab) => {
-    tab.addEventListener('click', () => {
-        tabEls.forEach(t => t.classList.remove('active'));
-        tab.classList.add('active');
-
-        const fane = tab.dataset.tab;
-        document.getElementById('fane-oversikt').style.display = fane === 'oversikt' ? '' : 'none';
-        document.getElementById('fane-rediger').style.display = fane === 'rediger' ? '' : 'none';
-
-        if (fane === 'oversikt') visOversikt();
-        else visRedigering();
+// fane-navigasjon (klikk og piltaster)
+const tabs = [...document.querySelectorAll('[role="tab"]')];
+function selectTab(tab) {
+    for (const t of tabs) {
+        const active = t === tab;
+        t.setAttribute('aria-selected', String(active));
+        t.tabIndex = active ? 0 : -1;
+        $(t.getAttribute('aria-controls')).hidden = !active;
+    }
+    if (tab.id === 'tab-oversikt') renderOverview();
+    else renderEditor();
+}
+tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => selectTab(tab));
+    tab.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+        next.focus();
+        selectTab(next);
     });
 });
 
-document.getElementById('nullstill-btn').addEventListener('click', () => {
-    utelatt.clear();
-    overstyrteKarakterer = {};
-    visRedigering();
-    oppdaterSnittseksjon();
+$('nullstill-btn').addEventListener('click', () => {
+    excluded.clear();
+    edits.clear();
+    renderEditor();
+    renderSummary();
 });
+
+// henter data fra StudentWeb-siden og viser resultatet
+async function load() {
+    let rows;
+    try {
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        const [injection] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['scraper.js'] });
+        rows = injection?.result?.rows ?? [];
+    } catch {
+        showError('Kan ikke lese denne siden', 'Åpne Resultater i StudentWeb og prøv igjen.');
+        return;
+    }
+
+    courses = mergeAttempts(rows);
+    if (courses.length === 0) {
+        showError('Ingen resultater funnet', 'Gå til Resultater i StudentWeb og prøv igjen.');
+        return;
+    }
+    renderOverview();
+}
+
+load();
