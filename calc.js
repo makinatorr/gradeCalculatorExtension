@@ -41,8 +41,11 @@ export function mergeAttempts(rows) {
 
 export const currentGrade = (course, edits) => edits.get(course.key) ?? course.grade;
 
+// StudentWeb viser ikke studiepoeng for emner som ikke er bestått; brukeren kan legge dem inn i Rediger
+export const currentCredits = (course, creditEdits) => creditEdits.get(course.key) ?? course.credits;
+
 // alt popupen trenger for å vise snitt, studiepoeng og fordeling
-export function summarize(courses, { excluded = new Set(), edits = new Map() } = {}) {
+export function summarize(courses, { excluded = new Set(), edits = new Map(), creditEdits = new Map() } = {}) {
     let weightedSum = 0;
     let gradedCredits = 0;
     let earnedCredits = 0;
@@ -52,7 +55,7 @@ export function summarize(courses, { excluded = new Set(), edits = new Map() } =
     for (const course of active) {
         const grade = currentGrade(course, edits);
         const category = gradeCategory(grade);
-        const credits = course.credits ?? 0;
+        const credits = currentCredits(course, creditEdits) ?? 0;
 
         if (grade in distribution) distribution[grade]++;
         if (category === 'graded' || category === 'passed') earnedCredits += credits;
@@ -70,6 +73,6 @@ export function summarize(courses, { excluded = new Set(), edits = new Map() } =
         activeCount: active.length,
         totalCount: courses.length,
         distribution,
-        hypothetical: edits.size > 0 || excluded.size > 0,
+        hypothetical: edits.size > 0 || excluded.size > 0 || creditEdits.size > 0,
     };
 }

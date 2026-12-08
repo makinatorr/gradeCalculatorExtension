@@ -292,6 +292,29 @@ body {
     cursor: pointer;
 }
 
+.edit-controls {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.edit-sp {
+    width: 46px;
+    font-size: 12px;
+    font-family: 'DM Sans', sans-serif;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 3px 4px;
+    background: white;
+    color: #1e3a8a;
+    outline: none;
+}
+
+.edit-sp::placeholder { color: var(--muted); }
+.edit-sp:focus { border-color: #2563eb; }
+.edit-sp.endret,
+.row-sp.endret { border-color: var(--grade-C); color: var(--grade-C); font-weight: 500; }
+
 .edit-karakter {
     font-size: 12px;
     font-family: 'DM Sans', sans-serif;

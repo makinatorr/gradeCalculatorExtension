@@ -1,10 +1,11 @@
 import { EDIT_OPTIONS, LETTERS } from './grades.js';
-import { currentGrade, mergeAttempts, summarize } from './calc.js';
+import { currentCredits, currentGrade, mergeAttempts, summarize } from './calc.js';
 
 // endringer gjelder bare så lenge popupen er åpen
 let courses = [];
 const excluded = new Set();
 const edits = new Map();
+const creditEdits = new Map(); // studiepoeng lagt inn for emner der StudentWeb ikke viser dem
 
 const $ = (id) => document.getElementById(id);
 
@@ -33,7 +34,7 @@ function showError(title, text) {
 
 // snitt, bokstav og studiepoeng øverst — kalles hver gang noe endres
 function renderSummary() {
-    const s = summarize(courses, { excluded, edits });
+    const s = summarize(courses, { excluded, edits, creditEdits });
 
     $('avg-num').textContent = s.average != null ? s.average.toFixed(2) : '—';
     $('avg-letter').textContent = s.letter ?? '';
@@ -57,11 +58,12 @@ function renderOverview() {
 
     $('tabell').replaceChildren(...courses.map((c) => {
         const grade = currentGrade(c, edits);
+        const credits = currentCredits(c, creditEdits);
         const edited = edits.has(c.key);
         return el('div', { class: 'table-row' + (excluded.has(c.key) ? ' utelatt' : '') + (edited ? ' endret' : '') },
             el('span', { class: 'row-emne', title: courseTitle(c) }, c.name),
             el('span', { class: `row-karakter ${gradeClass(grade)}`, title: edited ? `Endret fra ${c.grade}` : '' }, grade),
-            el('span', { class: 'row-sp' }, c.credits != null ? formatCredits(c.credits) : '—'),
+            el('span', { class: 'row-sp' + (creditEdits.has(c.key) ? ' endret' : '') }, credits != null ? formatCredits(credits) : '—'),
         );
     }));
 }
@@ -74,13 +76,33 @@ function renderEditor() {
         // originalkarakteren skal alltid kunne velges, også når den ikke er i standardlisten
         const options = EDIT_OPTIONS.includes(c.grade) ? EDIT_OPTIONS : [...EDIT_OPTIONS, c.grade];
         const select = el('select', { class: 'edit-karakter' + (edits.has(c.key) ? ' endret' : ''), 'aria-label': `Karakter for ${c.name}` },
-            ...options.map(g => el('option', { value: g, selected: g === grade }, g === c.grade ? `${g} (original)` : g)));
+            ...options.map(g => el('option', { value: g, selected: g === grade }, g)));
+
+        // StudentWeb viser ikke studiepoeng for emner som ikke er bestått, så de kan legges inn her
+        const creditsInput = c.credits == null
+            ? el('input', {
+                type: 'number', min: '0', step: '0.5', inputMode: 'decimal', placeholder: 'stp',
+                class: 'edit-sp' + (creditEdits.has(c.key) ? ' endret' : ''),
+                value: creditEdits.get(c.key) ?? '',
+                title: 'StudentWeb viser ikke studiepoeng for dette emnet. Legg dem inn for å regne med en tenkt karakter.',
+                'aria-label': `Studiepoeng for ${c.name}`,
+            })
+            : null;
+
         const checkbox = el('input', { type: 'checkbox', id, checked: !excluded.has(c.key) });
         const row = el('div', { class: 'edit-row' + (excluded.has(c.key) ? ' utelatt' : '') },
             checkbox,
             el('label', { htmlFor: id, class: 'edit-emne', title: courseTitle(c) }, c.name),
-            select,
+            el('div', { class: 'edit-controls' }, select, creditsInput),
         );
+
+        creditsInput?.addEventListener('input', () => {
+            const n = parseFloat(creditsInput.value.replace(',', '.'));
+            if (Number.isFinite(n) && n > 0) creditEdits.set(c.key, n);
+            else creditEdits.delete(c.key);
+            creditsInput.classList.toggle('endret', creditEdits.has(c.key));
+            renderSummary();
+        });
 
         checkbox.addEventListener('change', () => {
             if (checkbox.checked) excluded.delete(c.key);
@@ -125,6 +147,7 @@ tabs.forEach((tab, i) => {
 $('nullstill-btn').addEventListener('click', () => {
     excluded.clear();
     edits.clear();
+    creditEdits.clear();
     renderEditor();
     renderSummary();
 });

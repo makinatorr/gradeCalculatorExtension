@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { gradeCategory, gradeRank, letterFromAverage, normalizeGrade } from '../grades.js';
-import { mergeAttempts, parseCredits, summarize, currentGrade } from '../calc.js';
+import { mergeAttempts, parseCredits, summarize, currentGrade, currentCredits } from '../calc.js';
 
 // oppbygd etter strukturen på en ekte resultatside, med oppdiktede emner
 const row = (code, name, grade, credits = '', isPart = false, source = 'internal') => ({ code, name, grade, credits, isPart, source });
@@ -198,4 +198,17 @@ test('real StudentWeb layout: groups with sub-rows, old attempts and the parts t
     assert.equal(byCode.EMNE2200.grade, 'A');
     assert.equal(byCode.EMNE3625.grade, 'Ikke bestått');
     assert.equal(summarize(courses).average, (3 * 10 + 2 * 10 + 5 * 10) / 30);
+});
+
+test('credits typed in Rediger make a what-if grade count for a course without credits', () => {
+    const courses = mergeAttempts([row('A1', 'a', 'A', '10'), row('F1', 'Ikke bestått ennå', 'Ikke bestått')]);
+    const gradeOnly = summarize(courses, { edits: new Map([['F1', 'B']]) });
+    assert.equal(gradeOnly.average, 5); // uten studiepoeng teller B ingenting
+
+    const withCredits = summarize(courses, { edits: new Map([['F1', 'B']]), creditEdits: new Map([['F1', 10]]) });
+    assert.equal(withCredits.average, 4.5);
+    assert.equal(withCredits.earnedCredits, 20);
+    assert.equal(withCredits.hypothetical, true);
+    assert.equal(currentCredits(courses[1], new Map([['F1', 10]])), 10);
+    assert.equal(currentCredits(courses[1], new Map()), null);
 });
