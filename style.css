@@ -1,8 +1,37 @@
+/* Fonter ligger i utvidelsen (SIL Open Font License, se fonts/) */
+@font-face {
+    font-family: 'DM Sans';
+    font-weight: 400 500;
+    font-display: swap;
+    src: url('fonts/dm-sans-latin.woff2') format('woff2');
+}
+
+@font-face {
+    font-family: 'Source Serif 4';
+    font-weight: 600;
+    font-display: swap;
+    src: url('fonts/source-serif-4-latin-600.woff2') format('woff2');
+}
+
+/* Én kilde for farger. Alle tekstfarger har minst 4.5:1 kontrast mot hvit. */
+:root {
+    --grade-A: #1a7a4a;
+    --grade-B: #1d4ed8;
+    --grade-C: #6b4fc2;
+    --grade-D: #a16207;
+    --grade-E: #c24010;
+    --grade-F: #6b7280;
+    --muted: #4f6fae;
+    --line: #dbeafe;
+}
+
 * {
     margin: 0;
     padding: 0;
     box-sizing: border-box;
 }
+
+[hidden] { display: none !important; }
 
 body {
     font-family: 'DM Sans', sans-serif;
@@ -55,7 +84,7 @@ body {
 .score-section {
     background: white;
     padding: 20px 20px 16px;
-    border-bottom: 1px solid #dbeafe;
+    border-bottom: 1px solid var(--line);
 }
 
 .score-label {
@@ -63,8 +92,17 @@ body {
     font-weight: 500;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: #93c5fd;
+    color: var(--muted);
     margin-bottom: 4px;
+}
+
+.hypotetisk {
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--grade-C);
+    color: white;
+    letter-spacing: 0.04em;
 }
 
 .score-main {
@@ -89,7 +127,7 @@ body {
 
 .score-meta {
     font-size: 12px;
-    color: #93c5fd;
+    color: var(--muted);
     margin-top: 6px;
 }
 
@@ -97,7 +135,7 @@ body {
 .tabs {
     display: flex;
     background: white;
-    border-bottom: 1px solid #dbeafe;
+    border-bottom: 1px solid var(--line);
 }
 
 .tab {
@@ -110,7 +148,7 @@ body {
     border: none;
     border-bottom: 2px solid transparent;
     cursor: pointer;
-    color: #93c5fd;
+    color: var(--muted);
     letter-spacing: 0.06em;
     text-transform: uppercase;
     transition: color 0.15s, border-color 0.15s;
@@ -118,13 +156,13 @@ body {
 }
 
 .tab:hover { color: #2563eb; }
-.tab.active { color: #2563eb; border-bottom-color: #2563eb; }
+.tab[aria-selected="true"] { color: #2563eb; border-bottom-color: #2563eb; }
 
 /* Oversikt-fane */
 .bar-section {
     background: white;
     padding: 0 20px 16px;
-    border-bottom: 1px solid #dbeafe;
+    border-bottom: 1px solid var(--line);
 }
 
 .grade-bar {
@@ -153,7 +191,7 @@ body {
     align-items: center;
     gap: 5px;
     font-size: 11px;
-    color: #888;
+    color: var(--grade-F);
 }
 
 .legend-dot {
@@ -173,8 +211,8 @@ body {
     font-weight: 500;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: #bfdbfe;
-    border-bottom: 1px solid #dbeafe;
+    color: var(--muted);
+    border-bottom: 1px solid var(--line);
 }
 
 .table-header span:last-child { text-align: right; }
@@ -202,15 +240,24 @@ body {
 }
 
 .row-karakter { font-size: 13px; font-weight: 500; }
-.row-sp { font-size: 12px; color: #93c5fd; text-align: right; }
+.row-sp { font-size: 12px; color: var(--muted); text-align: right; }
 
-.grade-A { color: #1a7a4a; }
-.grade-B { color: #1d4ed8; }
-.grade-C { color: #6b4fc2; }
-.grade-D { color: #c27a10; }
-.grade-E { color: #c24010; }
-.grade-F { color: #999; }
-.grade-other { color: #888; font-weight: 400; font-size: 12px; }
+.table-row.endret .row-karakter::after { content: ' *'; color: var(--grade-C); }
+
+.grade-A { color: var(--grade-A); }
+.grade-B { color: var(--grade-B); }
+.grade-C { color: var(--grade-C); }
+.grade-D { color: var(--grade-D); }
+.grade-E { color: var(--grade-E); }
+.grade-F { color: var(--grade-F); }
+.grade-other { color: var(--grade-F); font-weight: 400; font-size: 12px; }
+
+.bg-A { background: var(--grade-A); }
+.bg-B { background: var(--grade-B); }
+.bg-C { background: var(--grade-C); }
+.bg-D { background: var(--grade-D); }
+.bg-E { background: var(--grade-E); }
+.bg-F { background: var(--grade-F); }
 
 /* Rediger-fane */
 .edit-list { padding: 4px 0; }
@@ -245,10 +292,33 @@ body {
     cursor: pointer;
 }
 
+.edit-controls {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.edit-sp {
+    width: 46px;
+    font-size: 12px;
+    font-family: 'DM Sans', sans-serif;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 3px 4px;
+    background: white;
+    color: #1e3a8a;
+    outline: none;
+}
+
+.edit-sp::placeholder { color: var(--muted); }
+.edit-sp:focus { border-color: #2563eb; }
+.edit-sp.endret,
+.row-sp.endret { border-color: var(--grade-C); color: var(--grade-C); font-weight: 500; }
+
 .edit-karakter {
     font-size: 12px;
     font-family: 'DM Sans', sans-serif;
-    border: 1px solid #dbeafe;
+    border: 1px solid var(--line);
     border-radius: 4px;
     padding: 3px 4px;
     background: white;
@@ -260,11 +330,11 @@ body {
 }
 
 .edit-karakter:focus { border-color: #2563eb; }
-.edit-karakter.endret { border-color: #6b4fc2; color: #6b4fc2; font-weight: 500; }
+.edit-karakter.endret { border-color: var(--grade-C); color: var(--grade-C); font-weight: 500; }
 
 .edit-footer {
     padding: 10px 20px 14px;
-    border-top: 1px solid #dbeafe;
+    border-top: 1px solid var(--line);
     background: white;
 }
 
@@ -276,22 +346,22 @@ body {
     font-weight: 500;
     letter-spacing: 0.05em;
     text-transform: uppercase;
-    color: #93c5fd;
+    color: var(--muted);
     background: none;
-    border: 1px solid #dbeafe;
+    border: 1px solid var(--line);
     border-radius: 6px;
     cursor: pointer;
     transition: color 0.15s, border-color 0.15s;
 }
 
-.nullstill-btn:hover { color: #c24010; border-color: #c24010; }
+.nullstill-btn:hover { color: var(--grade-E); border-color: var(--grade-E); }
 
 /* Feilmelding */
 .error {
     padding: 24px 20px;
     text-align: center;
     font-size: 13px;
-    color: #93c5fd;
+    color: var(--muted);
     line-height: 1.6;
 }
 

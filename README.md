@@ -11,10 +11,12 @@ Utvidelsen leser karakterene dine fra resultat-siden i StudentWeb og regner ut d
 
 - Beregner vektet snitt automatisk basert på studiepoeng
 - Henter både interne resultater og eksterne resultater fra andre universiteter
-- Håndterer kontinuasjonseksamener riktig (beholder beste karakter)
+- Håndterer kontinuasjonseksamener og forbedringsforsøk riktig (beholder beste resultat, uansett rekkefølge)
+- Slår sammen alle radene for ett emne etter emnekode, og hopper over delvurderinger som «Del: Arbeidskrav»
 - Viser full emneoversikt med karakter og studiepoeng
-- Emner med Bestått/Ikke bestått teller ikke med i snittet
-- **Rediger-fane:** ekskluder emner du ikke vil ha med, eller endre en karakter for å se hva snittet ditt hadde blitt
+- **Rediger-fane:** ekskluder emner eller endre en karakter for å se hva snittet ditt hadde blitt. Endringene gjelder bare mens popupen er åpen, og snittet merkes «Hypotetisk» så lenge de er aktive.
+
+**Personvern:** ingenting forlater nettleseren din. Utvidelsen sender ingen data noe sted, lagrer ingenting og henter ikke inn noe fra internett.
 
 ---
 
@@ -67,7 +69,26 @@ Snittet regnes ut som:
 sum(karakter × studiepoeng) / sum(studiepoeng)
 ```
 
-Emner med F, Bestått eller Ikke bestått teller ikke med i snittet, men studiepoengene for beståtte emner telles med i totalen.
+Bare emner med bokstavkarakter A–E teller i snittet. Studiepoeng-totalen teller emner med A–E, Bestått eller Godkjent. F, Ikke bestått, Ikke møtt, Legeattest og lignende gir verken snitt eller studiepoeng.
+
+---
+
+## Utvikling
+
+Utregningen ligger i `grades.js` og `calc.js` og har enhetstester. Kjør dem med Node 18 eller nyere (ingen avhengigheter):
+
+```
+npm test
+```
+
+| Fil | Rolle |
+|---|---|
+| `scraper.js` | Kjøres på StudentWeb-siden og leser rå rader fra resultattabellen |
+| `grades.js` | Karakterskala og hvordan hver resultattekst telles |
+| `calc.js` | Slår sammen forsøk og regner ut snitt og studiepoeng |
+| `popup.js` | Viser resultatet og Rediger-fanen |
+
+Får du et resultat som telles feil, legg resultatteksten til i `grades.js` og lag en test i `tests/`.
 
 ---
 

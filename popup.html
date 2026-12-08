@@ -2,7 +2,6 @@
 <html lang="no">
 <head>
   <meta charset="UTF-8" />
-  <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@400;600&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -14,22 +13,25 @@
 
   <div id="innhold">
     <div class="score-section">
-      <div class="score-label">Vektet snitt</div>
+      <div class="score-label">
+        Vektet snitt
+        <span class="hypotetisk" id="hypotetisk" hidden>Hypotetisk</span>
+      </div>
       <div class="score-main">
         <span class="score-number" id="avg-num">—</span>
         <span class="score-letter" id="avg-letter"></span>
       </div>
-      <div class="score-meta" id="avg-meta">Laster...</div>
+      <div class="score-meta" id="avg-meta">Laster…</div>
     </div>
 
-    <div class="tabs">
-      <button class="tab active" data-tab="oversikt">Oversikt</button>
-      <button class="tab" data-tab="rediger">Rediger</button>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" id="tab-oversikt" aria-controls="fane-oversikt" aria-selected="true">Oversikt</button>
+      <button class="tab" role="tab" id="tab-rediger" aria-controls="fane-rediger" aria-selected="false">Rediger</button>
     </div>
 
-    <div id="fane-oversikt">
+    <div id="fane-oversikt" role="tabpanel" aria-labelledby="tab-oversikt">
       <div class="bar-section">
-        <div class="grade-bar" id="grade-bar"></div>
+        <div class="grade-bar" id="grade-bar" aria-hidden="true"></div>
         <div class="bar-legend" id="bar-legend"></div>
       </div>
       <div class="table-section">
@@ -40,7 +42,7 @@
       </div>
     </div>
 
-    <div id="fane-rediger" style="display:none">
+    <div id="fane-rediger" role="tabpanel" aria-labelledby="tab-rediger" hidden>
       <div class="edit-list" id="edit-list"></div>
       <div class="edit-footer">
         <button class="nullstill-btn" id="nullstill-btn">Tilbakestill alle endringer</button>
@@ -48,11 +50,11 @@
     </div>
   </div>
 
-  <div id="feil" style="display:none" class="error">
-    <strong>Ingen data funnet</strong>
-    Gå til resultat-siden i StudentWeb og prøv igjen.
+  <div id="feil" class="error" hidden>
+    <strong id="feil-tittel"></strong>
+    <span id="feil-tekst"></span>
   </div>
 
-  <script src="popup.js"></script>
+  <script type="module" src="popup.js"></script>
 </body>
 </html>
