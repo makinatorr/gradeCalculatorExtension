@@ -122,27 +122,16 @@ function renderEditor() {
     }));
 }
 
-// fane-navigasjon (klikk og piltaster)
+// fane-navigasjon
 const tabs = [...document.querySelectorAll('[role="tab"]')];
-function selectTab(tab) {
+tabs.forEach((tab) => tab.addEventListener('click', () => {
     for (const t of tabs) {
-        const active = t === tab;
-        t.setAttribute('aria-selected', String(active));
-        t.tabIndex = active ? 0 : -1;
-        $(t.getAttribute('aria-controls')).hidden = !active;
+        t.setAttribute('aria-selected', String(t === tab));
+        $(t.getAttribute('aria-controls')).hidden = t !== tab;
     }
     if (tab.id === 'tab-oversikt') renderOverview();
     else renderEditor();
-}
-tabs.forEach((tab, i) => {
-    tab.addEventListener('click', () => selectTab(tab));
-    tab.addEventListener('keydown', (e) => {
-        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-        const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
-        next.focus();
-        selectTab(next);
-    });
-});
+}));
 
 $('nullstill-btn').addEventListener('click', () => {
     excluded.clear();
